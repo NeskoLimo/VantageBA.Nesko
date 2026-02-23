@@ -1,0 +1,139 @@
+// VantageBA.Nesko — Prisma Schema
+// Run: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Users ────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  settings  UserSettings?
+  sessions  Session[]
+
+  @@map("users")
+}
+
+model UserSettings {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  emailDigest       Boolean @default(true)
+  anonymousResearch Boolean @default(true)
+  theme             String  @default("dark")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// ── Sessions ─────────────────────────────────
+model Session {
+  id           String        @id @default(cuid())
+  userId       String
+  title        String        @default("New Consultation")
+  status       SessionStatus @default(ACTIVE)
+  messageCount Int           @default(0)
+  createdAt    DateTime      @default(now())
+  lastActiveAt DateTime      @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, lastActiveAt(sort: Desc)])
+  @@map("sessions")
+}
+
+// ── Messages ──────────────────────────────────
+model Message {
+  id         String      @id @default(cuid())
+  sessionId  String
+  role       MessageRole
+  content    String      @db.Text
+  rawContent String?     @db.Text  // original with <analysis> block
+  createdAt  DateTime    @default(now())
+
+  session  Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  analysis Analysis?
+
+  @@index([sessionId, createdAt])
+  @@map("messages")
+}
+
+// ── Analysis ──────────────────────────────────
+model Analysis {
+  id                 String            @id @default(cuid())
+  messageId          String            @unique
+  difficultyScore    Int               // 1–10
+  difficultyType     DifficultyType
+  sentiment          Sentiment
+  challengeCategory  ChallengeCategory
+  progressIndicator  ProgressIndicator
+  createdAt          DateTime          @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@map("analyses")
+}
+
+// ── Enums ─────────────────────────────────────
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SessionStatus {
+  ACTIVE
+  RESOLVED
+  ARCHIVED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum DifficultyType {
+  TASK
+  PRESSURE
+  MIXED
+}
+
+enum Sentiment {
+  FRUSTRATED
+  OVERWHELMED
+  CONFUSED
+  ANXIOUS
+  NEUTRAL
+  IMPROVING
+  CONFIDENT
+}
+
+enum ChallengeCategory {
+  STAKEHOLDER
+  REQUIREMENTS
+  AGILE
+  DOCUMENTATION
+  TECHNICAL
+  POLITICS
+  WORKLOAD
+  OTHER
+}
+
+enum ProgressIndicator {
+  STUCK
+  EXPLORING
+  PROGRESSING
+  RESOLVED
+}

@@ -1,0 +1,70 @@
+# VantageBA.Nesko — Render.com Deployment Config
+# Connect this repo to Render and it will auto-create all services
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  # ── Frontend (React Static Site) ─────────────────
+  - type: web
+    name: vantageba-web
+    runtime: static
+    buildCommand: npm install && npm run build --workspace=apps/web
+    staticPublishPath: apps/web/dist
+    pullRequestPreviewsEnabled: true
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          name: vantageba-api
+          type: web
+          property: host
+      - key: VITE_APP_NAME
+        value: VantageBA.Nesko
+
+  # ── Backend API (Node.js Web Service) ────────────
+  - type: web
+    name: vantageba-api
+    runtime: node
+    rootDir: apps/api
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && node dist/index.js
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vantageba-db
+          property: connectionString
+      - key: ANTHROPIC_API_KEY
+        sync: false  # Set manually in Render dashboard
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        fromService:
+          name: vantageba-web
+          type: web
+          property: host
+      - key: RESEND_API_KEY
+        sync: false  # Set manually in Render dashboard
+      - key: REDIS_URL
+        sync: false  # Set from Upstash — set manually in dashboard
+
+# ── PostgreSQL Database ───────────────────────────
+databases:
+  - name: vantageba-db
+    plan: free
+    databaseName: vantageba
+    user: vantageba_user
